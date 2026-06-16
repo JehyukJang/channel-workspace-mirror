@@ -3,8 +3,8 @@ import { Analytics } from "@vercel/analytics/next";
 import "./styles.css";
 
 export const metadata: Metadata = {
-  title: "Channel Workspace Mirror and Observer",
-  description: "Reusable channel workspace mirror server with public channel observer views",
+  title: "Tonigma Channel Observer",
+  description: "Tonigma channel workspace mirror server with public channel observer views",
 };
 
 const enableVercelAnalytics =

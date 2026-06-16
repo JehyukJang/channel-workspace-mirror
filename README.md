@@ -5,6 +5,30 @@ Reusable server implementation for channel workspace mirror artifacts.
 This repository is DApp-agnostic. A deployment can be scoped per channel, per operator group, or per
 DApp, but the code serves the same channel workspace mirror protocol for every deployment.
 
+## Production Domains
+
+The production canonical domain for this deployment is `tonigma.network`.
+
+Legacy `tonnel.io` traffic routed to this deployment is redirected by the application proxy with
+HTTP `308` responses:
+
+- `https://tonnel.io/<path>` redirects to `https://tonigma.network/<path>`
+- `https://<subdomain>.tonnel.io/<path>` redirects to
+  `https://<subdomain>.tonigma.network/<path>`
+
+Keep the legacy `tonnel.io` domain assigned and DNS-valid until at least its current expiration date,
+2027-05-21, so existing CLI and operator URLs can follow the redirect while integrations migrate.
+Domains assigned to other Vercel projects require matching domain aliases and redirects in those
+projects; this proxy only runs after Vercel routes the request to this deployment.
+
+Before removing any legacy domain assignment, verify the canonical and legacy paths:
+
+```bash
+curl -I https://tonigma.network/api/health
+curl -I https://tonnel.io/api/health
+curl -I https://tonnel.io/.well-known/tokamak-private-state/channel-workspace/<chainId>/<channelId>/manifest.json
+```
+
 ## Protocol Paths
 
 Public reads use the stable CLI-compatible paths:
