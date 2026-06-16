@@ -1,7 +1,9 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getPrivateStateCliLatestVersion } from "@/lib/observer/npm-package";
 import { getCachedObserverCostConfig, getCachedObserverDashboard } from "@/lib/observer/cached-queries";
 import { sectionDashboardOptions } from "@/lib/observer/request-options";
+import { SITE_DESCRIPTION } from "@/lib/site-metadata";
 import { isObserverSection, observerSections, ObserverSectionPage } from "../observer-view";
 
 export const revalidate = 3600;
@@ -11,6 +13,32 @@ export function generateStaticParams() {
     slug: "the-great-first-channel",
     section: section.id,
   }));
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string; section: string }>;
+}): Promise<Metadata> {
+  const { slug, section } = await params;
+  if (!isObserverSection(section)) {
+    return {};
+  }
+  const sectionDefinition = observerSections.find((item) => item.id === section);
+  const title = sectionDefinition ? `${sectionDefinition.title} | Tonigma` : "Tonigma Channel Observer";
+  const path = `/observer/${slug}/${section}`;
+  return {
+    title,
+    description: sectionDefinition?.summary ?? SITE_DESCRIPTION,
+    alternates: {
+      canonical: path,
+    },
+    openGraph: {
+      title,
+      description: sectionDefinition?.summary ?? SITE_DESCRIPTION,
+      url: path,
+    },
+  };
 }
 
 export default async function ObserverChannelSectionPage({

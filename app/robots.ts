@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { canonicalUrl } from "@/lib/site-metadata";
 
 export default function robots(): MetadataRoute.Robots {
   return {
@@ -13,5 +14,6 @@ export default function robots(): MetadataRoute.Robots {
         "/observer/*/events",
       ],
     },
+    sitemap: canonicalUrl("/sitemap.xml"),
   };
 }
