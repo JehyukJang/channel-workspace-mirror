@@ -4,33 +4,43 @@ import {
   canonicalHostFor,
   canonicalUrlFor,
   CANONICAL_DOMAIN,
+  CANONICAL_OBSERVER_HOST,
   LEGACY_DOMAIN,
   LEGACY_DOMAIN_EXPIRES_ON,
   PERMANENT_DOMAIN_REDIRECT_STATUS,
 } from "../lib/canonical-domain";
 
-test("maps the legacy apex domain to the canonical apex domain", () => {
-  assert.equal(canonicalHostFor(LEGACY_DOMAIN), CANONICAL_DOMAIN);
+test("uses the observer subdomain as the canonical observer host", () => {
+  assert.equal(CANONICAL_DOMAIN, "tonigma.network");
+  assert.equal(CANONICAL_OBSERVER_HOST, "observer.tonigma.network");
+  assert.equal(canonicalHostFor(CANONICAL_OBSERVER_HOST), null);
 });
 
-test("preserves legacy subdomain labels on the canonical domain", () => {
-  assert.equal(canonicalHostFor(`www.${LEGACY_DOMAIN}`), `www.${CANONICAL_DOMAIN}`);
-  assert.equal(canonicalHostFor(`api.stage.${LEGACY_DOMAIN}`), `api.stage.${CANONICAL_DOMAIN}`);
+test("temporarily redirects Tonigma root hosts to the canonical observer host", () => {
+  assert.equal(canonicalHostFor(CANONICAL_DOMAIN), CANONICAL_OBSERVER_HOST);
+  assert.equal(canonicalHostFor(`www.${CANONICAL_DOMAIN}`), CANONICAL_OBSERVER_HOST);
 });
 
-test("does not redirect canonical or unrelated domains", () => {
-  assert.equal(canonicalHostFor(CANONICAL_DOMAIN), null);
+test("redirects only the selected legacy hosts to the canonical observer host", () => {
+  assert.equal(canonicalHostFor(LEGACY_DOMAIN), CANONICAL_OBSERVER_HOST);
+  assert.equal(canonicalHostFor(`www.${LEGACY_DOMAIN}`), CANONICAL_OBSERVER_HOST);
+  assert.equal(canonicalHostFor(`observer.${LEGACY_DOMAIN}`), CANONICAL_OBSERVER_HOST);
+});
+
+test("does not redirect unrelated legacy subdomains or unrelated domains", () => {
+  assert.equal(canonicalHostFor(`airdrop.${LEGACY_DOMAIN}`), null);
+  assert.equal(canonicalHostFor(`api.stage.${LEGACY_DOMAIN}`), null);
   assert.equal(canonicalHostFor("example.com"), null);
 });
 
 test("builds permanent HTTPS redirects that preserve path and query", () => {
   const redirectUrl = canonicalUrlFor(
-    `http://api.${LEGACY_DOMAIN}:3000/.well-known/tokamak-private-state/channel-workspace/1/2/manifest.json?cache=skip`,
+    `http://observer.${LEGACY_DOMAIN}:3000/.well-known/tokamak-private-state/channel-workspace/1/2/manifest.json?cache=skip`,
   );
 
   assert.equal(
     redirectUrl?.toString(),
-    `https://api.${CANONICAL_DOMAIN}/.well-known/tokamak-private-state/channel-workspace/1/2/manifest.json?cache=skip`,
+    `https://${CANONICAL_OBSERVER_HOST}/.well-known/tokamak-private-state/channel-workspace/1/2/manifest.json?cache=skip`,
   );
   assert.equal(PERMANENT_DOMAIN_REDIRECT_STATUS, 308);
   assert.equal(LEGACY_DOMAIN_EXPIRES_ON, "2027-05-21");

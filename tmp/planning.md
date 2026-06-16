@@ -8,13 +8,14 @@ to `tonigma.network`.
 
 ## Context
 
-- Canonical production domain: `https://tonigma.network`
-- Observer subdomain: `https://observer.tonigma.network`
+- Canonical observer domain: `https://observer.tonigma.network`
+- Temporary apex behavior: `https://tonigma.network` redirects to
+  `https://observer.tonigma.network` until the apex domain has its own landing page.
 - Legacy domain expiration: `tonnel.io` expires on 2027-05-21.
-- Current repository behavior: requests routed to this deployment from `tonnel.io` and
-  `*.tonnel.io` are redirected with HTTP `308` to the matching `tonigma.network` host.
-- Current risk: both `tonigma.network` and `observer.tonigma.network` serve the application, so
-  canonical metadata and sitemap entries must clearly identify the preferred URLs.
+- Current repository behavior: requests routed to this deployment from `tonigma.network`,
+  `www.tonigma.network`, `tonnel.io`, `www.tonnel.io`, and `observer.tonnel.io` are redirected with
+  HTTP `308` to `https://observer.tonigma.network`.
+- Scope boundary: `airdrop.tonnel.io` is handled outside this repository.
 
 ## Goals
 
@@ -25,29 +26,27 @@ to `tonigma.network`.
    descriptions.
 5. Avoid changing protocol paths used by the private-state CLI.
 
-## Decisions Required Before Implementation
+## Confirmed Decisions
 
-1. Choose the canonical host policy:
-   - Recommended: use `https://tonigma.network` as the canonical host for the root observer UI and
-     public protocol URLs.
-   - Alternative: use `https://observer.tonigma.network` as the canonical host for observer UI pages
-     and keep `https://tonigma.network` as an alias.
-2. Confirm whether `tonigma.network` should redirect to `observer.tonigma.network` or keep serving
-   the same app.
-3. Confirm whether the airdrop project will separately migrate `tonnel.io`, `www.tonnel.io`, and
-   `airdrop.tonnel.io` to matching Tonigma hosts. This repository cannot redirect domains that
-   Vercel routes to another project.
+1. Use `https://observer.tonigma.network` as the canonical observer host.
+2. Redirect `https://tonigma.network` to `https://observer.tonigma.network` temporarily because the
+   apex domain does not yet have a landing page.
+3. In this repository, handle only:
+   - `observer.tonnel.io` to `observer.tonigma.network`
+   - `tonnel.io` to `observer.tonigma.network`
+   - `www.tonnel.io` to `observer.tonigma.network`
+4. Do not handle `airdrop.tonnel.io` in this repository.
 
 ## Repository Work
 
 ### SEO
 
-1. Add `metadataBase` to `app/layout.tsx` using the selected canonical host.
+1. Add `metadataBase` to `app/layout.tsx` using `https://observer.tonigma.network`.
 2. Add canonical URL metadata through `alternates.canonical` for the root route and observer routes.
 3. Add Open Graph metadata:
    - `siteName: "Tonigma"`
    - `type: "website"`
-   - canonical URL
+   - canonical observer URL
    - concise title and description
 4. Add Twitter/X card metadata with the same canonical title and description.
 5. Add `app/sitemap.ts` with only canonical, indexable URLs:
@@ -56,7 +55,7 @@ to `tonigma.network`.
    - high-value observer section pages if they should be indexed
 6. Update `app/robots.ts`:
    - keep API and verbose event pages disallowed
-   - include `sitemap: "https://<canonical-host>/sitemap.xml"`
+   - include `sitemap: "https://observer.tonigma.network/sitemap.xml"`
 7. Add tests for sitemap URL host and robots sitemap output if the implementation stays in typed
    Next.js metadata route functions.
 8. Verify that legacy URLs return `308` and canonical URLs return `200`.
@@ -69,7 +68,7 @@ to `tonigma.network`.
    - what data is public and what is not deanonymized
 2. Add `WebSite` JSON-LD with:
    - `name: "Tonigma"`
-   - `url: "https://<canonical-host>"`
+   - `url: "https://observer.tonigma.network"`
    - `description`
 3. Add `SoftwareApplication` or `WebApplication` JSON-LD only if the product positioning is meant to
    be application-like rather than purely informational.
@@ -79,7 +78,7 @@ to `tonigma.network`.
 
 1. Add `llms.txt` at the canonical host with:
    - project name
-   - canonical domain
+   - canonical observer domain
    - short purpose statement
    - important public routes
    - non-goals and privacy boundaries
@@ -93,8 +92,8 @@ to `tonigma.network`.
 ## External Work
 
 1. Google Search Console:
-   - add and verify `tonigma.network`
-   - add and verify `observer.tonigma.network` if it remains separately served
+   - add and verify `observer.tonigma.network`
+   - add and verify `tonigma.network` as a redirecting property if needed for migration monitoring
    - keep `tonnel.io` and `observer.tonnel.io` verified during migration
    - use Change of Address for the relevant legacy property when Google supports the exact property
      relationship
@@ -109,26 +108,28 @@ to `tonigma.network`.
 4. External references:
    - update GitHub repository description and website link
    - update docs, dashboards, monitoring links, social profiles, and operator runbooks
-   - coordinate the separate airdrop project migration for `tonnel.io`, `www.tonnel.io`, and
-     `airdrop.tonnel.io`
+   - coordinate `airdrop.tonnel.io` separately; it is intentionally out of scope for this repository
 
 ## Verification Checklist
 
 Run after implementation and deployment:
 
 ```bash
-curl -I https://tonigma.network/
+curl -I https://observer.tonigma.network/
+curl -I https://observer.tonigma.network/api/health
+curl -I https://observer.tonigma.network/robots.txt
+curl -I https://observer.tonigma.network/sitemap.xml
 curl -I https://tonigma.network/api/health
-curl -I https://tonigma.network/robots.txt
-curl -I https://tonigma.network/sitemap.xml
+curl -I https://tonnel.io/api/health
+curl -I https://www.tonnel.io/api/health
 curl -I https://observer.tonnel.io/api/health
 curl -I https://observer.tonnel.io/.well-known/tokamak-private-state/channel-workspace/<chainId>/<channelId>/manifest.json
 ```
 
 Expected results:
 
-- Canonical URLs return `200`.
-- Legacy URLs routed to this deployment return `308`.
+- Canonical observer URLs return `200`.
+- Tonigma apex and legacy URLs routed to this deployment return `308`.
 - Legacy redirect `Location` headers preserve path and query string.
 - `robots.txt` includes the canonical sitemap URL.
 - `sitemap.xml` contains only canonical URLs.
@@ -136,11 +137,10 @@ Expected results:
 
 ## Rollout Sequence
 
-1. Decide canonical host policy.
-2. Implement metadata, sitemap, robots, JSON-LD, and optional `llms.txt`.
-3. Run `npm test`, `npm run lint`, and `npm run build`.
-4. Deploy to Vercel production.
-5. Verify HTTP responses and rendered metadata.
-6. Submit sitemap and domain migration signals to search engines.
-7. Monitor Search Console indexing, redirect errors, and page duplication reports for at least four
+1. Implement metadata, sitemap, robots, JSON-LD, and optional `llms.txt`.
+2. Run `npm test`, `npm run lint`, and `npm run build`.
+3. Deploy to Vercel production.
+4. Verify HTTP responses and rendered metadata.
+5. Submit sitemap and domain migration signals to search engines.
+6. Monitor Search Console indexing, redirect errors, and page duplication reports for at least four
    weeks.
