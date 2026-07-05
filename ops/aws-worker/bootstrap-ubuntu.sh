@@ -46,6 +46,6 @@ npm install -g "@tokamak-private-dapps/private-state-cli@latest"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 bash "${script_dir}/update-worker.sh"
 
-echo "Installed ${APP_NAME}-indexer.timer."
-echo "Check status with: systemctl status ${APP_NAME}-indexer.timer ${APP_NAME}-indexer.service"
+echo "Installed ${APP_NAME}-indexer boot-run service."
+echo "Check status with: systemctl status ${APP_NAME}-indexer-boot.service ${APP_NAME}-indexer.service"
 echo "Check logs with: journalctl -u ${APP_NAME}-indexer.service -n 200 --no-pager"

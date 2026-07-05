@@ -1,0 +1,27 @@
+[Unit]
+Description=Run channel workspace mirror indexer once on boot and stop the instance
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=channelmirror
+Group=channelmirror
+WorkingDirectory=/opt/channel-workspace-mirror
+EnvironmentFile=/etc/channel-workspace-mirror.env
+Environment=HOME=/var/lib/channel-workspace-mirror
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecCondition=/bin/bash -lc 'mode="$(curl -fsS --max-time 2 http://169.254.169.254/latest/meta-data/tags/instance/StartMode || true)"; test "${mode}" = "daily"'
+ExecStart=/usr/bin/npm run indexer:run
+ExecStopPost=+/usr/sbin/shutdown -h +1 "channel-workspace-mirror indexer boot run finished"
+Nice=5
+IOSchedulingClass=best-effort
+IOSchedulingPriority=6
+TimeoutStartSec=55min
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=full
+ReadWritePaths=/opt/channel-workspace-mirror /var/lib/channel-workspace-mirror /tmp /run/systemd
+
+[Install]
+WantedBy=multi-user.target

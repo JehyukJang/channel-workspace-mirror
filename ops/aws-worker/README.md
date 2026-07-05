@@ -56,18 +56,18 @@ Fill in real values and run the script again.
 The bootstrap script installs:
 
 - `channel-workspace-mirror-indexer.service`
-- `channel-workspace-mirror-indexer.timer`
+- `channel-workspace-mirror-indexer-boot.service`
 
-The repository-managed timer uses the resolved observer cost profile sync interval for
-`OnUnitInactiveSec` and also wakes the worker at `07:00 UTC`, which is 15:00 in Asia/Singapore. It
-does not use a separate boot-only first-run timer. Each wake attempts CLI recovery and observer sync.
-Mirror publishing runs once per Singapore calendar day at the first worker execution at or after
-15:00 Asia/Singapore.
+The repository-managed boot service runs `npm run indexer:run` once when the instance starts with
+the EC2 instance tag `StartMode=daily`, then schedules an instance shutdown. The EC2 instance is
+expected to stay stopped by default and be started by AWS EventBridge Scheduler at `07:00 UTC`,
+which is 15:00 in Asia/Singapore. Mirror publishing runs once per Singapore calendar day at the
+first worker execution at or after 15:00 Asia/Singapore.
 
 Useful commands:
 
 ```bash
-sudo systemctl status channel-workspace-mirror-indexer.timer
+sudo systemctl status channel-workspace-mirror-indexer-boot.service
 sudo systemctl start channel-workspace-mirror-indexer.service
 sudo journalctl -u channel-workspace-mirror-indexer.service -n 200 --no-pager
 ```
@@ -89,9 +89,8 @@ The update script:
 - makes `channelmirror` the owner of `/opt/channel-workspace-mirror`
 - fetches and resets the checkout to the configured branch
 - runs `npm ci`
-- resolves the observer sync interval from production runtime config
-- installs the repository-managed systemd service and rendered timer units
-- reloads systemd and enables the timer
+- installs the repository-managed manual and boot-run systemd services
+- reloads systemd, disables the old timer, and enables the boot-run service
 
 Secrets remain in `/etc/channel-workspace-mirror.env`; the update script does not print or replace
 that file.
@@ -100,7 +99,7 @@ The GitHub Actions workflow expects these repository variables:
 
 - `AWS_REGION`
 - `AWS_ROLE_ARN`
-- `EC2_HOST`
+- `EC2_INSTANCE_ID`
 - `EC2_PORT`
 - `EC2_SECURITY_GROUP_ID`
 - `EC2_USER`
