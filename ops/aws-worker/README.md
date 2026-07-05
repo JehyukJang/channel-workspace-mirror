@@ -64,6 +64,10 @@ expected to stay stopped by default and be started by AWS EventBridge Scheduler 
 which is 15:00 in Asia/Singapore. Mirror publishing runs once per Singapore calendar day at the
 first worker execution at or after 15:00 Asia/Singapore.
 
+After each boot-run attempt, the boot service prunes
+`/var/lib/channel-workspace-mirror/tokamak-private-channels/workspace-rebuild-backups/mainnet` so
+only the latest two rebuild backup directories remain.
+
 Useful commands:
 
 ```bash

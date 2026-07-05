@@ -13,6 +13,7 @@ Environment=HOME=/var/lib/channel-workspace-mirror
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 ExecCondition=/bin/bash -lc 'mode="$(curl -fsS --max-time 2 http://169.254.169.254/latest/meta-data/tags/instance/StartMode || true)"; test "${mode}" = "daily"'
 ExecStart=/usr/bin/npm run indexer:run
+ExecStopPost=/usr/bin/env bash /opt/channel-workspace-mirror/ops/aws-worker/prune-workspace-rebuild-backups.sh
 ExecStopPost=+/usr/sbin/shutdown -h +1 "channel-workspace-mirror indexer boot run finished"
 Nice=5
 IOSchedulingClass=best-effort

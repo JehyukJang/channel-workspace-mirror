@@ -93,6 +93,7 @@ jobs:
             ! systemctl is-enabled channel-workspace-mirror-indexer.timer >/dev/null 2>&1
             systemctl cat channel-workspace-mirror-indexer-boot.service | grep -q "ExecCondition=.*StartMode"
             systemctl cat channel-workspace-mirror-indexer-boot.service | grep -q "ExecStart=/usr/bin/npm run indexer:run"
+            systemctl cat channel-workspace-mirror-indexer-boot.service | grep -q "prune-workspace-rebuild-backups.sh"
             systemctl cat channel-workspace-mirror-indexer-boot.service | grep -q "ExecStopPost=.*shutdown -h +1"
             test "$(stat -c "%U:%G" /opt/channel-workspace-mirror)" = "channelmirror:channelmirror"
           '
