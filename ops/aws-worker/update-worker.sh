@@ -78,7 +78,7 @@ chown -R "${APP_USER}:${APP_USER}" "${APP_DIR}"
 if [[ -n "$expected_sha" ]]; then
   [[ "$(sudo -u "$APP_USER" git -C "$APP_DIR" rev-parse HEAD)" == "$expected_sha" ]]
 fi
-sudo -u "${APP_USER}" npm --prefix "${APP_DIR}" ci
+sudo -u "${APP_USER}" npm --prefix "${APP_DIR}" ci --no-audit --no-fund --maxsockets=4
 
 install -o root -g root -m 0644 "${APP_DIR}/ops/aws-worker/${SERVICE_UNIT}" "/etc/systemd/system/${SERVICE_UNIT}"
 install -o root -g root -m 0644 "${APP_DIR}/ops/aws-worker/${BOOT_SERVICE_UNIT}" "/etc/systemd/system/${BOOT_SERVICE_UNIT}"
