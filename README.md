@@ -149,7 +149,7 @@ workspace, recovery index, and raw RPC history on durable local disk.
 
 It performs the operator flow in this order:
 
-- install `@tokamak-private-dapps/private-state-cli@latest` into `<worker-home>/.private-state-cli`
+- reuse the locked private-state CLI or install it with `npm ci` on first use
 - `private-state-cli install --read-only`
 - `private-state-cli set rpc` from the DB runtime config
 - `private-state-cli channel recover-workspace --source rpc --output-raw`, with

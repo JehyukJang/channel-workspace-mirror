@@ -79,8 +79,11 @@ sudo journalctl -u channel-workspace-mirror-indexer.service -n 200 --no-pager
 The private-state CLI workspace lives under `/var/lib/channel-workspace-mirror` because the systemd
 service runs as the `channelmirror` system user with that home directory.
 
-Each worker run installs `@tokamak-private-dapps/private-state-cli@latest` into the worker user's
-private npm prefix before recovery starts.
+The worker uses the package manifest and lockfile in `ops/aws-worker/cli`. On first use it runs
+`npm ci --install-strategy=shallow` in a staging directory under `~/.private-state-cli/locked`.
+Subsequent runs reuse the installation keyed by the two files' contents. To upgrade, update the
+manifest and lockfile together and verify the installed dependency tree on Linux before deployment.
+The previous installation remains available if the new installation fails.
 
 ## Repository-Managed Updates
 

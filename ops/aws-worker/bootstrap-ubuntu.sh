@@ -41,8 +41,6 @@ if ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(Number(process.v
   apt-get install -y nodejs
 fi
 
-npm install -g "@tokamak-private-dapps/private-state-cli@latest"
-
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 bash "${script_dir}/update-worker.sh"
 

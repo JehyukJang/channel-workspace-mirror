@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { ensureWorkerCli } from "./worker-cli";
 import { loadLocalEnv } from "../lib/env";
 import {
   effectiveObserverRpcTimeoutMs,
@@ -37,7 +38,7 @@ type MirrorPublishOptions = {
   outputDir: string;
 };
 
-const PRIVATE_STATE_CLI_PACKAGE = "@tokamak-private-dapps/private-state-cli";
+let privateStateCliCommand: string;
 type IndexerPhase = "observer" | "mirror";
 
 async function main() {
@@ -177,51 +178,21 @@ async function main() {
 }
 
 async function configurePrivateStateCli(config: Awaited<ReturnType<typeof requireIndexerRuntimeConfig>>) {
-  updatePrivateStateCli();
+  privateStateCliCommand = ensureWorkerCli();
   ensureReadOnlyInstall();
   const logRequestsPerSecond = requiredPositiveNumber(config.log_requests_per_second, "log_requests_per_second");
   const blockRangeCap = requiredPositiveInteger(config.block_range_cap, "block_range_cap");
   const rpcArgs = ["set", "rpc", "--network", "mainnet", "--rpc-url", config.rpc_url];
   rpcArgs.push("--log-requests-per-second", String(logRequestsPerSecond));
   rpcArgs.push("--block-range-cap", String(blockRangeCap));
-  run(privateStateCliCommand(), rpcArgs);
-}
-
-function updatePrivateStateCli() {
-  const prefix = privateStateCliPrefix();
-  fs.mkdirSync(prefix, { recursive: true });
-  run("npm", [
-    "install",
-    "--global",
-    "--prefix",
-    prefix,
-    `${PRIVATE_STATE_CLI_PACKAGE}@latest`,
-  ], {
-    env: {
-      ...process.env,
-      npm_config_audit: "false",
-      npm_config_fund: "false",
-      npm_config_update_notifier: "false",
-    },
-  });
-  if (!fs.existsSync(privateStateCliCommand())) {
-    throw new Error(`private-state-cli was not installed at ${privateStateCliCommand()}.`);
-  }
-}
-
-function privateStateCliPrefix() {
-  return path.join(os.homedir(), ".private-state-cli");
-}
-
-function privateStateCliCommand() {
-  return path.join(privateStateCliPrefix(), "bin", "private-state-cli");
+  run(privateStateCliCommand, rpcArgs);
 }
 
 function ensureReadOnlyInstall() {
   if (hasReadOnlyInstall()) {
     return;
   }
-  run(privateStateCliCommand(), ["install", "--read-only"]);
+  run(privateStateCliCommand, ["install", "--read-only"]);
 }
 
 function hasReadOnlyInstall() {
@@ -284,7 +255,7 @@ function runRecoverWorkspace({
       publishMirror.outputDir,
     );
   }
-  const result = run(privateStateCliCommand(), args, { capture: true });
+  const result = run(privateStateCliCommand, args, { capture: true });
   return parseLastJsonObject(result.stdout) as RecoverResult;
 }
 

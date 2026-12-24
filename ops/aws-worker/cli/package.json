@@ -1,0 +1,8 @@
+{
+  "name": "channel-workspace-mirror-worker-cli",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@tokamak-private-dapps/private-state-cli": "3.0.1"
+  }
+}
