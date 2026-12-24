@@ -4,6 +4,29 @@ on:
   push:
     branches:
       - main
+    paths:
+      - .github/workflows/deploy-ec2-worker.yml
+      - ops/aws-worker/**
+      - '!ops/aws-worker/**/*.md'
+      - scripts/run-indexer.ts
+      - scripts/worker-cli.ts
+      - lib/indexer/**
+      - lib/observer/abi.ts
+      - lib/observer/config.ts
+      - lib/observer/cost-config.ts
+      - lib/observer/sync.ts
+      - lib/constants.ts
+      - lib/crypto.ts
+      - lib/db.ts
+      - lib/env.ts
+      - lib/manifest.ts
+      - lib/paths.ts
+      - lib/publish.ts
+      - lib/telegram.ts
+      - package.json
+      - package-lock.json
+      - tsconfig.json
+      - .npmrc
   workflow_dispatch:
 
 concurrency:
@@ -16,13 +39,17 @@ permissions:
 
 jobs:
   deploy:
+    if: github.repository == 'JehyukJang/channel-workspace-mirror' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout
-        uses: actions/checkout@v6.0.3
+        uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v6.2.0
+        uses: aws-actions/configure-aws-credentials@e7f100cf4c008499ea8adda475de1042d6975c7b # v6.2.0
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
@@ -38,9 +65,22 @@ jobs:
         id: worker
         run: |
           set -euo pipefail
+          # Reserve the 07:00 UTC scheduled boot and its 55-minute run.
+          now=$(date -u +%H%M)
+          if (( 10#$now >= 630 && 10#$now < 805 )); then
+            echo "::error::Daily worker window. Retry after 08:05 UTC using workflow_dispatch."
+            exit 1
+          fi
+          state=$(aws ec2 describe-instances --instance-ids "${{ vars.EC2_INSTANCE_ID }}" \
+            --query 'Reservations[0].Instances[0].State.Name' --output text)
+          if [[ "$state" != stopped ]]; then
+            echo "::error::Worker is $state. Refusing to interrupt it."
+            exit 1
+          fi
           aws ec2 create-tags \
             --resources "${{ vars.EC2_INSTANCE_ID }}" \
             --tags Key=StartMode,Value=deploy
+          echo "claimed=true" >> "$GITHUB_OUTPUT"
           aws ec2 start-instances --instance-ids "${{ vars.EC2_INSTANCE_ID }}"
           aws ec2 wait instance-running --instance-ids "${{ vars.EC2_INSTANCE_ID }}"
           host="$(aws ec2 describe-instances \
@@ -57,7 +97,7 @@ jobs:
         id: ssh_ingress
         run: |
           set -euo pipefail
-          runner_ip="$(curl -fsS https://api.ipify.org)"
+          runner_ip="$(curl -4fsS --retry 3 https://checkip.amazonaws.com)"
           cidr="${runner_ip}/32"
           echo "cidr=${cidr}" >> "$GITHUB_OUTPUT"
           rule_id="$(aws ec2 authorize-security-group-ingress \
@@ -70,25 +110,24 @@ jobs:
       - name: Deploy worker
         run: |
           set -euo pipefail
+          printf '%s %s\n' "${{ steps.worker.outputs.host }}" "${{ vars.EC2_HOST_KEY }}" > ~/.ssh/known_hosts
+          remote="${{ vars.EC2_USER }}@${{ steps.worker.outputs.host }}"
+          options=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=5 -p "${{ vars.EC2_PORT }}" -i ~/.ssh/ec2_worker_key)
           for attempt in {1..12}; do
-            if ssh-keyscan -T 10 -p "${{ vars.EC2_PORT }}" "${{ steps.worker.outputs.host }}" >> ~/.ssh/known_hosts; then
+            if ssh "${options[@]}" "$remote" true; then
               break
             fi
-            if [ "${attempt}" -eq 12 ]; then
-              echo "EC2 SSH did not become reachable after ${attempt} attempts." >&2
-              exit 1
-            fi
+            if [[ "$attempt" == 12 ]]; then exit 1; fi
             sleep 5
           done
-          scp -P "${{ vars.EC2_PORT }}" -i ~/.ssh/ec2_worker_key ops/aws-worker/update-worker.sh "${{ vars.EC2_USER }}@${{ steps.worker.outputs.host }}:/tmp/channel-workspace-mirror-update-worker.sh"
-          ssh -p "${{ vars.EC2_PORT }}" -i ~/.ssh/ec2_worker_key "${{ vars.EC2_USER }}@${{ steps.worker.outputs.host }}" \
-            'sudo bash /tmp/channel-workspace-mirror-update-worker.sh && rm -f /tmp/channel-workspace-mirror-update-worker.sh'
+          ssh "${options[@]}" "$remote" "sudo bash -s -- $GITHUB_SHA" < ops/aws-worker/update-worker.sh
 
       - name: Verify worker drift controls
         run: |
           set -euo pipefail
           ssh -p "${{ vars.EC2_PORT }}" -i ~/.ssh/ec2_worker_key "${{ vars.EC2_USER }}@${{ steps.worker.outputs.host }}" '
             set -euo pipefail
+            test "$(sudo -u channelmirror git -C /opt/channel-workspace-mirror rev-parse HEAD)" = "${{ github.sha }}"
             systemctl is-enabled channel-workspace-mirror-indexer-boot.service | grep -q "^enabled$"
             ! systemctl is-enabled channel-workspace-mirror-indexer.timer >/dev/null 2>&1
             systemctl cat channel-workspace-mirror-indexer-boot.service | grep -q "ExecCondition=.*StartMode"
@@ -107,10 +146,9 @@ jobs:
             --security-group-rule-ids "${{ steps.ssh_ingress.outputs.rule_id }}"
 
       - name: Stop worker after deploy
-        if: always() && steps.worker.outputs.host != ''
+        if: always() && steps.worker.outputs.claimed == 'true'
         run: |
           set -euo pipefail
-          aws ec2 create-tags \
-            --resources "${{ vars.EC2_INSTANCE_ID }}" \
-            --tags Key=StartMode,Value=daily
+          trap 'aws ec2 create-tags --resources "${{ vars.EC2_INSTANCE_ID }}" --tags Key=StartMode,Value=daily' EXIT
           aws ec2 stop-instances --instance-ids "${{ vars.EC2_INSTANCE_ID }}"
+          aws ec2 wait instance-stopped --instance-ids "${{ vars.EC2_INSTANCE_ID }}"

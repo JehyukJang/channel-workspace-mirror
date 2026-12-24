@@ -88,13 +88,20 @@ The previous installation remains available if the new installation fails.
 ## Repository-Managed Updates
 
 `ops/aws-worker/update-worker.sh` is the source of truth for updating the EC2 worker after a remote
-push. GitHub Actions copies this script to the EC2 host, opens SSH only for the current runner IP,
-runs the script with `sudo`, and then removes the temporary SSH rule.
+push. Pushes to `JehyukJang/channel-workspace-mirror` on `main` trigger deployment only for the
+worker paths and shared dependencies listed in `.github/workflows/deploy-ec2-worker.yml`.
+GitHub Actions opens SSH for the runner IP, verifies the host key, streams the update script
+to the EC2 host, and removes the temporary SSH rule after deployment.
+
+Deployments require a stopped instance and refuse to start from 06:30 to 08:05 UTC to protect
+the daily 07:00 UTC run. Retry a blocked deployment from the Actions UI on `main` once the
+window has passed and the instance has stopped. The deployment role must trust only the
+personal fork's `main` branch. The instance checkout must use the same HTTPS origin.
 
 The update script:
 
 - makes `channelmirror` the owner of `/opt/channel-workspace-mirror`
-- fetches and resets the checkout to the configured branch
+- checks the origin and deploys the triggering commit from the configured branch
 - runs `npm ci`
 - installs the repository-managed manual and boot-run systemd services
 - reloads systemd, disables the old timer, and enables the boot-run service
@@ -110,6 +117,7 @@ The GitHub Actions workflow expects these repository variables:
 - `EC2_PORT`
 - `EC2_SECURITY_GROUP_ID`
 - `EC2_USER`
+- `EC2_HOST_KEY` (the verified SSH host key type and public key)
 
 It expects this repository secret:
 

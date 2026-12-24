@@ -6,7 +6,7 @@ APP_USER="${APP_USER:-channelmirror}"
 APP_HOME="${APP_HOME:-/var/lib/${APP_NAME}}"
 APP_DIR="${APP_DIR:-/opt/${APP_NAME}}"
 ENV_FILE="${ENV_FILE:-/etc/${APP_NAME}.env}"
-DEFAULT_APP_REPO_URL="https://github.com/tokamak-network/channel-workspace-mirror.git"
+DEFAULT_APP_REPO_URL="https://github.com/JehyukJang/channel-workspace-mirror.git"
 APP_REPO_URL="${APP_REPO_URL:-${DEFAULT_APP_REPO_URL}}"
 APP_BRANCH="${APP_BRANCH:-main}"
 SERVICE_UNIT="${APP_NAME}-indexer.service"
@@ -33,6 +33,18 @@ if [[ -z "${APP_REPO_URL:-}" || "${APP_REPO_URL}" == "https://github.com/<owner>
 fi
 APP_BRANCH="${APP_BRANCH:-main}"
 
+expected_sha="${1:-}"
+if [[ -n "$expected_sha" ]]; then
+  [[ "$expected_sha" =~ ^[0-9a-f]{40}$ ]]
+  [[ "$APP_BRANCH" == "main" && "$APP_REPO_URL" == "$DEFAULT_APP_REPO_URL" ]]
+fi
+for unit in "$SERVICE_UNIT" "$BOOT_SERVICE_UNIT"; do
+  if systemctl is-active --quiet "$unit" || [[ "$(systemctl show -p ActiveState --value "$unit")" == activating ]]; then
+    echo "Refusing to interrupt $unit." >&2
+    exit 1
+  fi
+done
+
 if ! id "${APP_USER}" >/dev/null 2>&1; then
   useradd --system --create-home --home-dir "${APP_HOME}" --shell /usr/sbin/nologin "${APP_USER}"
 fi
@@ -41,13 +53,16 @@ mkdir -p "${APP_HOME}" "${APP_DIR}"
 chown -R "${APP_USER}:${APP_USER}" "${APP_HOME}" "${APP_DIR}"
 
 systemctl stop "${TIMER_UNIT}" 2>/dev/null || true
-systemctl stop "${SERVICE_UNIT}" 2>/dev/null || true
-systemctl stop "${BOOT_SERVICE_UNIT}" 2>/dev/null || true
 
 if [[ -d "${APP_DIR}/.git" ]]; then
-  sudo -u "${APP_USER}" git -C "${APP_DIR}" fetch --prune origin
+  repo=(sudo -u "$APP_USER" git -C "$APP_DIR")
+  [[ "$("${repo[@]}" remote get-url origin)" == "$APP_REPO_URL" ]]
+  "${repo[@]}" fetch --prune origin
+  revision="${expected_sha:-origin/$APP_BRANCH}"
+  "${repo[@]}" merge-base --is-ancestor "$revision" "origin/$APP_BRANCH"
+  "${repo[@]}" merge-base --is-ancestor HEAD "$revision"
   sudo -u "${APP_USER}" git -C "${APP_DIR}" checkout "${APP_BRANCH}"
-  sudo -u "${APP_USER}" git -C "${APP_DIR}" reset --hard "origin/${APP_BRANCH}"
+  sudo -u "${APP_USER}" git -C "${APP_DIR}" reset --hard "$revision"
 else
   if [[ -n "$(find "${APP_DIR}" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
     backup_dir="${APP_DIR}.backup-$(date -u +%Y%m%dT%H%M%SZ)"
@@ -60,6 +75,9 @@ else
 fi
 
 chown -R "${APP_USER}:${APP_USER}" "${APP_DIR}"
+if [[ -n "$expected_sha" ]]; then
+  [[ "$(sudo -u "$APP_USER" git -C "$APP_DIR" rev-parse HEAD)" == "$expected_sha" ]]
+fi
 sudo -u "${APP_USER}" npm --prefix "${APP_DIR}" ci
 
 install -o root -g root -m 0644 "${APP_DIR}/ops/aws-worker/${SERVICE_UNIT}" "/etc/systemd/system/${SERVICE_UNIT}"
