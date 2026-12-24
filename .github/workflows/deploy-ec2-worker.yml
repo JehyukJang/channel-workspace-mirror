@@ -111,6 +111,8 @@ jobs:
           echo "rule_id=${rule_id}" >> "$GITHUB_OUTPUT"
 
       - name: Deploy worker
+        # Leave time for SSH rule removal and instance shutdown if installation hangs.
+        timeout-minutes: 12
         run: |
           set -euo pipefail
           printf '%s %s\n' "${{ steps.worker.outputs.host }}" "${{ vars.EC2_HOST_KEY }}" > ~/.ssh/known_hosts
@@ -131,6 +133,7 @@ jobs:
           ssh -p "${{ vars.EC2_PORT }}" -i ~/.ssh/ec2_worker_key "${{ vars.EC2_USER }}@${{ steps.worker.outputs.host }}" '
             set -euo pipefail
             test "$(sudo -u channelmirror git -C /opt/channel-workspace-mirror rev-parse HEAD)" = "${{ github.sha }}"
+            sudo -u channelmirror /opt/channel-workspace-mirror/node_modules/.bin/tsx --version
             systemctl is-enabled channel-workspace-mirror-indexer-boot.service | grep -q "^enabled$"
             ! systemctl is-enabled channel-workspace-mirror-indexer.timer >/dev/null 2>&1
             systemctl cat channel-workspace-mirror-indexer-boot.service | grep -q "ExecCondition=.*StartMode"
